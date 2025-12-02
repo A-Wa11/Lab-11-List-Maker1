@@ -1,155 +1,225 @@
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 
-class ListMaker_NoSafeInput {
+class FileListMaker {
 
     private static ArrayList<String> list = new ArrayList<>();
     private static Scanner in = new Scanner(System.in);
+
+    private static boolean needsToBeSaved = false;
+    private static String currentFileName = ""; // empty = no file yet
 
     public static void main(String[] args) {
 
         boolean done = false;
 
-        do {
+        while (!done) {
+
             displayList();
+            String choice = getMenuChoice();
 
-            String choice = getMenuChoice("Choose [A]dd, [D]elete, [I]nsert, [P]rint, [Q]uit: ");
-
-            switch (choice.toUpperCase()) {
-                case "A":
-                    addItem();
-                    break;
-                case "D":
-                    deleteItem();
-                    break;
-                case "I":
-                    insertItem();
-                    break;
-                case "P":
-                    printList();
-                    break;
-                case "Q":
-                    if (getYesNo("Are you sure you want to quit (Y/N)? ")) {
-                        done = true;
-                    }
-                    break;
+            try {
+                switch (choice.toUpperCase()) {
+                    case "A":
+                        addItem();
+                        break;
+                    case "D":
+                        deleteItem();
+                        break;
+                    case "I":
+                        insertItem();
+                        break;
+                    case "M":
+                        moveItem();
+                        break;
+                    case "C":
+                        clearList();
+                        break;
+                    case "V":
+                        viewList();
+                        break;
+                    case "O":
+                        openFile();
+                        break;
+                    case "S":
+                        saveFile();
+                        break;
+                    case "Q":
+                        if (handleQuit()) {
+                            done = true;
+                        }
+                        break;
+                }
+            }
+            catch (IOException e) {
+                System.out.println("FILE ERROR: " + e.getMessage());
             }
 
-        } while (!done);
+        }
 
         System.out.println("Goodbye!");
     }
 
-
     private static void addItem() {
-        System.out.print("Enter an item to add: ");
-        String item = in.nextLine();
-        list.add(item);
-        System.out.println("Item added.");
+        System.out.print("Enter item to add: ");
+        list.add(in.nextLine());
+        needsToBeSaved = true;
     }
 
     private static void deleteItem() {
-        if (list.size() == 0) {
+        if (list.isEmpty()) {
             System.out.println("List is empty.");
             return;
         }
-
-        printNumberedList();
-        int index = getIntInRange("Enter the number of the item to delete: ", 1, list.size());
+        viewNumbered();
+        int index = getInt("Delete which item #: ", 1, list.size());
         list.remove(index - 1);
-        System.out.println("Item deleted.");
+        needsToBeSaved = true;
     }
 
     private static void insertItem() {
-        System.out.print("Enter an item to insert: ");
+        System.out.print("Enter item to insert: ");
         String item = in.nextLine();
-
-        int index = getIntInRange(
-                "Enter position to insert (1 to " + (list.size() + 1) + "): ",
-                1,
-                list.size() + 1
-        );
-
+        int index = getInt("Insert at position (1 to " + (list.size() + 1) + "): ",
+                1, list.size() + 1);
         list.add(index - 1, item);
-        System.out.println("Item inserted.");
+        needsToBeSaved = true;
     }
 
-    private static void printList() {
-        if (list.size() == 0) {
+    private static void moveItem() {
+        if (list.size() < 2) {
+            System.out.println("You need at least two items to move anything.");
+            return;
+        }
+        viewNumbered();
+        int from = getInt("Move which item #: ", 1, list.size());
+        int to = getInt("Move it to position #: ", 1, list.size());
+
+        String item = list.remove(from - 1);
+        list.add(to - 1, item);
+        needsToBeSaved = true;
+        System.out.println("Item moved.");
+    }
+
+    private static void clearList() {
+        list.clear();
+        needsToBeSaved = true;
+        System.out.println("List cleared.");
+    }
+
+    private static void viewList() {
+        if (list.isEmpty()) {
             System.out.println("List is empty.\n");
             return;
         }
-
-        System.out.println("\n----- CURRENT LIST -----");
+        System.out.println("\n--- LIST CONTENTS ---");
         for (String s : list) {
             System.out.println(s);
         }
-        System.out.println("------------------------\n");
+        System.out.println("---------------------\n");
     }
 
-    private static String getMenuChoice(String prompt) {
-        String choice;
-        while (true) {
-            System.out.print(prompt);
-            choice = in.nextLine().trim();
+    private static void openFile() throws IOException {
 
-            if (choice.matches("[AaDdIiPpQq]")) {
+        if (needsToBeSaved && !list.isEmpty()) {
+            System.out.print("You have unsaved changes. Save first? (Y/N): ");
+            if (in.nextLine().equalsIgnoreCase("Y")) {
+                saveFile();
+            }
+        }
+
+        System.out.print("Enter filename to open (no extension): ");
+        String base = in.nextLine();
+        String filename = base + ".txt";
+
+        Path filePath = Path.of(filename);
+
+        if (!Files.exists(filePath)) {
+            System.out.println("File not found.");
+            return;
+        }
+
+        List<String> fileLines = Files.readAllLines(filePath);
+        list.clear();
+        list.addAll(fileLines);
+
+        currentFileName = filename;
+        needsToBeSaved = false;
+
+        System.out.println("File loaded successfully.");
+    }
+
+    private static void saveFile() throws IOException {
+        if (currentFileName.equals("")) {
+            System.out.print("Enter a filename to save as (no extension): ");
+            String base = in.nextLine();
+            currentFileName = base + ".txt";
+        }
+
+        Path filePath = Path.of(currentFileName);
+        Files.write(filePath, list);
+
+        needsToBeSaved = false;
+        System.out.println("List saved as " + currentFileName);
+    }
+
+    private static boolean handleQuit() throws IOException {
+        if (needsToBeSaved && !list.isEmpty()) {
+            System.out.print("You have unsaved changes. Save before quitting? (Y/N): ");
+            if (in.nextLine().equalsIgnoreCase("Y")) {
+                saveFile();
+            }
+        }
+        return true;
+    }
+
+
+    private static String getMenuChoice() {
+        String valid = "ADIMC VOSQadimc vosq"; // includes space after C to visually separate
+        String choice = "";
+        while (true) {
+            System.out.print("Choose [A]dd [D]elete [I]nsert [M]ove [C]lear [V]iew [O]pen [S]ave [Q]uit: ");
+            choice = in.nextLine().trim();
+            if (choice.length() == 1 && valid.contains(choice)) {
                 return choice;
             }
-
-            System.out.println("Invalid input. Enter A, D, I, P, or Q.");
+            System.out.println("Invalid command.");
         }
     }
 
-    private static boolean getYesNo(String prompt) {
-        while (true) {
-            System.out.print(prompt);
-            String response = in.nextLine().trim();
-
-            if (response.equalsIgnoreCase("Y")) return true;
-            if (response.equalsIgnoreCase("N")) return false;
-
-            System.out.println("Please enter Y or N.");
-        }
-    }
-
-    private static int getIntInRange(String prompt, int min, int max) {
+    private static int getInt(String prompt, int min, int max) {
         int num;
         while (true) {
             System.out.print(prompt);
-
             if (in.hasNextInt()) {
                 num = in.nextInt();
-                in.nextLine(); // clear rest of line
-
-                if (num >= min && num <= max) {
-                    return num;
-                }
+                in.nextLine();
+                if (num >= min && num <= max) return num;
             } else {
-                in.nextLine(); // discard invalid input
+                in.nextLine();
             }
-
-            System.out.println("Please enter a number from " + min + " to " + max + ".");
+            System.out.println("Enter a number from " + min + " to " + max);
         }
     }
 
-    private static void printNumberedList() {
-        System.out.println("\n----- NUMBERED LIST -----");
+    private static void viewNumbered() {
         for (int i = 0; i < list.size(); i++) {
             System.out.printf("%3d) %s\n", i + 1, list.get(i));
         }
-        System.out.println("-------------------------\n");
     }
 
     private static void displayList() {
-        System.out.println("\n=========== LIST MAKER ===========");
-        if (list.size() == 0) {
-            System.out.println("List is empty.");
+        System.out.println("\n===== FILE LIST MAKER =====");
+        if (currentFileName.equals("")) {
+            System.out.println("Current File: (New List)");
         } else {
-            for (int i = 0; i < list.size(); i++) {
-                System.out.printf("%3d) %s\n", i + 1, list.get(i));
-            }
+            System.out.println("Current File: " + currentFileName);
         }
-        System.out.println("==================================");
+        if (needsToBeSaved) System.out.println("⚠ UNSAVED CHANGES");
+        System.out.println("===========================\n");
     }
 }
